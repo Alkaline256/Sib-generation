@@ -20,7 +20,7 @@ export function NewsletterForm() {
 
   return (
     <form
-      className="flex flex-col gap-2 sm:flex-row"
+      className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault()
         setDone(true)
@@ -41,7 +41,7 @@ export function NewsletterForm() {
       <Button
         type="submit"
         size="lg"
-        className="group/button h-10 shrink-0 transition-all duration-300 hover:shadow-[0_0_20px_-4px] hover:shadow-primary/50"
+        className="group/button h-10 w-full transition-all duration-300 hover:shadow-[0_0_20px_-4px] hover:shadow-primary/50"
       >
         Subscribe
         <ArrowRightIcon
