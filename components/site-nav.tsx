@@ -1,10 +1,10 @@
 'use client'
 
 import * as React from 'react'
-import { MenuIcon, XIcon } from 'lucide-react'
+import { ArrowUpRightIcon, MenuIcon, XIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { JoinDialog } from '@/components/join-dialog'
+import { DISCORD_LINK_PROPS } from '@/lib/site'
 import { cn } from '@/lib/utils'
 
 const LINKS = [
@@ -67,14 +67,18 @@ export function SiteNav() {
         </ul>
 
         <div className="flex items-center gap-2">
-          <JoinDialog track="learn">
-            <Button
-              size="lg"
-              className="hidden shadow-[0_0_0_0] transition-all duration-300 hover:shadow-[0_0_24px_-2px] hover:shadow-primary/50 md:inline-flex"
-            >
-              Join the Sib
-            </Button>
-          </JoinDialog>
+          <Button
+            size="lg"
+            nativeButton={false}
+            render={<a {...DISCORD_LINK_PROPS} />}
+            className="group/button hidden shadow-[0_0_0_0] transition-all duration-300 hover:shadow-[0_0_24px_-2px] hover:shadow-primary/50 md:inline-flex"
+          >
+            Join the Sib
+            <ArrowUpRightIcon
+              data-icon="inline-end"
+              className="transition-transform duration-300 group-hover/button:translate-x-0.5 group-hover/button:-translate-y-0.5"
+            />
+          </Button>
 
           <Button
             variant="ghost"
@@ -108,11 +112,16 @@ export function SiteNav() {
               </li>
             ))}
             <li className="mt-2">
-              <JoinDialog track="learn">
-                <Button size="lg" className="w-full">
-                  Join the Sib
-                </Button>
-              </JoinDialog>
+              <Button
+                size="lg"
+                nativeButton={false}
+                render={<a {...DISCORD_LINK_PROPS} />}
+                onClick={() => setOpen(false)}
+                className="w-full"
+              >
+                Join the Sib
+                <ArrowUpRightIcon data-icon="inline-end" />
+              </Button>
             </li>
           </ul>
         </div>
