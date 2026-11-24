@@ -1,9 +1,10 @@
 'use client'
 
 import * as React from 'react'
+import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowUpRightIcon, LayoutDashboardIcon, LogOutIcon, MenuIcon, XIcon } from 'lucide-react'
-import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
+import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
@@ -15,12 +16,44 @@ const LINKS = [
   { label: 'Community', href: '/#community' },
 ]
 
+type NavUser = { id: string; email: string; name: string; avatarUrl: string | null; initials: string }
+
+function toNavUser(user: User | null): NavUser | null {
+  if (!user) return null
+  const metadata = user.user_metadata as Record<string, unknown>
+  const email = user.email ?? ''
+  const name = [metadata.full_name, metadata.name, metadata.display_name].find(
+    (value): value is string => typeof value === 'string' && value.trim().length > 0,
+  )?.trim() ?? email.split('@')[0] ?? 'Member'
+  const avatarValue = metadata.avatar_url ?? metadata.picture
+  let avatarUrl: string | null = null
+  if (typeof avatarValue === 'string') {
+    try {
+      const parsed = new URL(avatarValue)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') avatarUrl = parsed.href
+    } catch {
+      avatarUrl = null
+    }
+  }
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+  return { id: user.id, email, name, avatarUrl, initials: initials || 'M' }
+}
+
+function UserAvatar({ user }: { user: NavUser }) {
+  return (
+    <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/15 text-xs font-semibold text-primary ring-1 ring-primary/25">
+      {user.avatarUrl ? <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /> : user.initials}
+    </span>
+  )
+}
+
 export function SiteNav() {
   const router = useRouter()
   const pathname = usePathname()
   const [scrolled, setScrolled] = React.useState(false)
   const [open, setOpen] = React.useState(false)
-  const [user, setUser] = React.useState<{ email?: string } | null>(null)
+  const [user, setUser] = React.useState<NavUser | null>(null)
+  const [signOutError, setSignOutError] = React.useState('')
 
   React.useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12)
@@ -31,35 +64,91 @@ export function SiteNav() {
 
   React.useEffect(() => {
     const supabase = createClient()
-    supabase.auth.getUser().then((result: { data: { user: { email?: string } | null } }) => setUser(result.data.user ? { email: result.data.user.email } : null))
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event: AuthChangeEvent, session: Session | null) => setUser(session?.user ? { email: session.user.email } : null))
-    return () => subscription.unsubscribe()
+    let receivedAuthEvent = false
+    let disposed = false
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event: AuthChangeEvent, session: Session | null) => {
+      receivedAuthEvent = true
+      setUser(toNavUser(session?.user ?? null))
+    })
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getUser() as { data: { user: User | null } }
+        if (!disposed && !receivedAuthEvent) setUser(toNavUser(data.user))
+      } catch {
+        if (!disposed && !receivedAuthEvent) setUser(null)
+      }
+    })()
+    return () => {
+      disposed = true
+      subscription.unsubscribe()
+    }
   }, [])
 
+  React.useEffect(() => {
+    if (!user?.id) return
+    let active = true
+    void (async () => {
+      try {
+        const { data } = await createClient().from('profiles').select('full_name').eq('id', user.id).maybeSingle()
+        if (!active || !data?.full_name) return
+        const name = String(data.full_name).trim()
+        const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'M'
+        setUser((current) => current?.id === user.id ? { ...current, name, initials } : current)
+      } catch {
+        return
+      }
+    })()
+    return () => { active = false }
+  }, [user?.id])
+
   async function signOut() {
-    await createClient().auth.signOut()
-    setOpen(false)
-    router.refresh()
+    setSignOutError('')
+    try {
+      const { error } = await createClient().auth.signOut()
+      if (error) {
+        setSignOutError('Could not sign out. Please try again.')
+        return
+      }
+      setUser(null)
+      setOpen(false)
+      router.replace('/')
+      router.refresh()
+    } catch {
+      setSignOutError('Could not sign out. Please try again.')
+    }
   }
 
-  const mainAction = user ? { href: '/dashboard', label: 'Dashboard', icon: <LayoutDashboardIcon data-icon="inline-end" /> } : { href: '/signup', label: 'Join the Sib', icon: <ArrowUpRightIcon data-icon="inline-end" /> }
   const navHref = (href: string) => pathname === '/' ? href.replace(/^\//, '') || '/' : href
+  const homeActionClass = 'group/button shadow-[0_0_0_0] transition-all duration-300 hover:shadow-[0_0_24px_-2px] hover:shadow-primary/50'
 
   return (
     <header className={cn('fixed inset-x-0 top-0 z-50 transition-all duration-300', scrolled || open ? 'border-b border-border/70 bg-background/80 backdrop-blur-xl supports-backdrop-filter:bg-background/60' : 'border-b border-transparent')}>
-      <nav aria-label="Main" className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-6 px-5 lg:px-8">
-        <a href={pathname === '/' ? '#top' : '/'} className="group flex items-center gap-2.5 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+      <nav aria-label="Main" className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-3 sm:gap-6 sm:px-5 lg:px-8">
+        <Link href={pathname === '/' ? '#top' : '/'} className="group flex shrink-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <span aria-hidden="true" className="relative flex size-8 items-center justify-center rounded-lg bg-primary/15 ring-1 ring-primary/30 transition-colors duration-300 group-hover:bg-primary/25"><span className="size-2 rounded-full bg-primary shadow-[0_0_14px_2px] shadow-primary/60" /></span>
-          <span className="font-display text-base font-semibold tracking-tight">Itsib <span className="text-primary">Africa</span></span>
-        </a>
+          <span className="font-display text-sm font-semibold tracking-tight sm:text-base">Itsib <span className="text-primary">Africa</span></span>
+        </Link>
         <ul className="hidden items-center gap-1 md:flex">{LINKS.map((link) => <li key={link.href}><a href={navHref(link.href)} className="relative rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors duration-200 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">{link.label}</a></li>)}</ul>
-        <div className="flex items-center gap-2">
-          {user && <Button variant="ghost" size="sm" onClick={signOut} className="hidden text-muted-foreground sm:inline-flex"><LogOutIcon data-icon="inline-start" />Sign out</Button>}
-          <Button size="lg" nativeButton={false} render={<a href={mainAction.href} />} className="group/button hidden shadow-[0_0_0_0] transition-all duration-300 hover:shadow-[0_0_24px_-2px] hover:shadow-primary/50 md:inline-flex">{mainAction.label}{mainAction.icon}</Button>
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {user ? (
+            <>
+              <Link href="/dashboard" aria-label={`Dashboard for ${user.name}`} className="flex max-w-[132px] items-center gap-2 rounded-md px-1.5 py-1 text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:max-w-none sm:px-2">
+                <UserAvatar user={user} />
+                <span className="max-w-[72px] truncate text-xs font-medium sm:max-w-[120px] sm:text-sm">{user.name}</span>
+              </Link>
+              <Button variant="ghost" size="sm" onClick={signOut} className="hidden text-muted-foreground md:inline-flex"><LogOutIcon data-icon="inline-start" />Sign out</Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/login" />} className="px-2 text-xs sm:text-sm">Log in</Button>
+              <Button size="sm" nativeButton={false} render={<Link href="/signup" />} className={cn('text-xs sm:hidden', homeActionClass)}>Join the Sib<ArrowUpRightIcon data-icon="inline-end" /></Button>
+              <Button size="lg" nativeButton={false} render={<Link href="/signup" />} className={cn('hidden md:inline-flex', homeActionClass)}>Join the Sib<ArrowUpRightIcon data-icon="inline-end" /></Button>
+            </>
+          )}
           <Button variant="ghost" size="icon-lg" className="md:hidden" aria-expanded={open} aria-controls="mobile-nav" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen((value) => !value)}>{open ? <XIcon /> : <MenuIcon />}</Button>
         </div>
       </nav>
-      {open && <div id="mobile-nav" className="border-t border-border/70 bg-background/95 backdrop-blur-xl md:hidden"><ul className="mx-auto flex max-w-6xl flex-col gap-1 px-5 py-4">{LINKS.map((link) => <li key={link.href}><a href={navHref(link.href)} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">{link.label}</a></li>)}<li className="mt-2"><Button size="lg" nativeButton={false} render={<a href={mainAction.href} />} onClick={() => setOpen(false)} className="w-full">{mainAction.label}{mainAction.icon}</Button></li>{user && <li><Button variant="ghost" size="lg" onClick={signOut} className="w-full">Sign out</Button></li>}</ul></div>}
+      {open && <div id="mobile-nav" className="border-t border-border/70 bg-background/95 backdrop-blur-xl md:hidden"><ul className="mx-auto flex max-w-6xl flex-col gap-1 px-5 py-4">{LINKS.map((link) => <li key={link.href}><a href={navHref(link.href)} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">{link.label}</a></li>)}<li className="mt-2">{user ? <Button size="lg" nativeButton={false} render={<Link href="/dashboard" />} onClick={() => setOpen(false)} className="w-full"><LayoutDashboardIcon data-icon="inline-start" />Dashboard</Button> : <div className="grid grid-cols-2 gap-2"><Button variant="outline" size="lg" nativeButton={false} render={<Link href="/login" />} onClick={() => setOpen(false)}>Log in</Button><Button size="lg" nativeButton={false} render={<Link href="/signup" />} onClick={() => setOpen(false)}>Join the Sib<ArrowUpRightIcon data-icon="inline-end" /></Button></div>}</li>{user && <li><Button variant="ghost" size="lg" onClick={signOut} className="w-full"><LogOutIcon data-icon="inline-start" />Sign out</Button></li>}{signOutError && <li><p role="alert" className="px-3 py-2 text-sm text-destructive">{signOutError}</p></li>}</ul></div>}
     </header>
   )
 }

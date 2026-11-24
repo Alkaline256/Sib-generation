@@ -7,15 +7,39 @@ import { ArrowRightIcon, LoaderCircleIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { createClient } from '@/lib/supabase/client'
+import { sanitizeInternalRedirect } from '@/lib/auth-redirect'
 
 type AuthMode = 'login' | 'signup'
 
-function safeAuthMessage(message: string) {
-  if (/invalid login credentials|user not found|already registered|email address is already/i.test(message)) return 'Invalid email or password. If this is a new account, create an account or confirm your email.'
-  if (/email not confirmed/i.test(message)) return 'Please confirm your email using the link we sent before signing in.'
-  if (/password should be at least|weak password/i.test(message)) return 'Choose a stronger password with at least 8 characters.'
-  if (/rate limit|too many requests/i.test(message)) return 'Too many attempts. Please wait a little and try again.'
+function safeAuthMessage(error: { message?: string; code?: string; status?: number }, mode: AuthMode) {
+  const message = error.message ?? ''
+  const code = error.code ?? ''
+  if (code === 'email_not_confirmed' || /email not confirmed/i.test(message)) {
+    return 'Please confirm your email using the link we sent before signing in.'
+  }
+  if (code === 'weak_password' || /password should be at least|weak password/i.test(message)) {
+    return 'Choose a stronger password with at least 8 characters.'
+  }
+  if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit' || error.status === 429 || /rate limit|too many requests/i.test(message)) {
+    return 'Too many attempts. Please wait a little and try again.'
+  }
+  if (/invalid login credentials|user not found|already registered|email address is already/i.test(message)) {
+    return mode === 'login'
+      ? 'Invalid email or password. If your account is new, confirm your email before signing in.'
+      : 'We could not complete sign-up with those details. Try signing in or use another email address.'
+  }
   return 'We could not complete that request. Please try again.'
+}
+
+function callbackUrl(next: string) {
+  const callback = process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? `${window.location.origin}/auth/callback`
+  try {
+    const url = new URL(callback, window.location.origin)
+    url.searchParams.set('next', next)
+    return url.toString()
+  } catch {
+    return `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`
+  }
 }
 
 export function AuthForm({ mode, next = '/dashboard', authError = false }: { mode: AuthMode; next?: string; authError?: boolean }) {
@@ -23,6 +47,7 @@ export function AuthForm({ mode, next = '/dashboard', authError = false }: { mod
   const [pending, setPending] = React.useState(false)
   const [message, setMessage] = React.useState(authError ? 'Your sign-in link could not be verified. Please try again.' : '')
   const isSignup = mode === 'signup'
+  const safeNext = sanitizeInternalRedirect(next)
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -31,51 +56,62 @@ export function AuthForm({ mode, next = '/dashboard', authError = false }: { mod
     const form = new FormData(event.currentTarget)
     const email = String(form.get('email') ?? '').trim().toLowerCase()
     const password = String(form.get('password') ?? '')
-    const client = createClient()
 
-    if (isSignup) {
-      const fullName = String(form.get('fullName') ?? '').trim()
-      const { data, error } = await client.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? `${window.location.origin}/auth/callback`,
-          data: { full_name: fullName },
-        },
-      })
-      setPending(false)
-      if (error) {
-        setMessage(safeAuthMessage(error.message))
-      } else if (data.session) {
-        router.replace(next)
-        router.refresh()
-      } else {
-        setMessage('Check your inbox for a confirmation link. Your account will be ready as soon as you confirm your email.')
+    try {
+      const client = createClient()
+      if (isSignup) {
+        const fullName = String(form.get('fullName') ?? '').trim()
+        const { data, error } = await client.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: callbackUrl(safeNext),
+            data: { full_name: fullName },
+          },
+        })
+        if (error) {
+          setMessage(safeAuthMessage(error, mode))
+        } else if (data.session) {
+          router.replace(safeNext)
+          router.refresh()
+        } else {
+          setMessage('Check your inbox for a confirmation link. Your account will be ready as soon as you confirm your email.')
+        }
+        return
       }
-      return
-    }
 
-    const { error } = await client.auth.signInWithPassword({ email, password })
-    setPending(false)
-    if (error) {
-      setMessage(safeAuthMessage(error.message))
-      return
+      const { error } = await client.auth.signInWithPassword({ email, password })
+      if (error) {
+        setMessage(safeAuthMessage(error, mode))
+        return
+      }
+      router.replace(safeNext)
+      router.refresh()
+    } catch {
+      setMessage('We could not complete that request. Please try again.')
+    } finally {
+      setPending(false)
     }
-    router.replace(next)
-    router.refresh()
   }
 
   async function socialSignIn(provider: 'google' | 'github') {
     setPending(true)
     setMessage('')
-    const redirectTo = process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? `${window.location.origin}/auth/callback`
-    const { data, error } = await createClient().auth.signInWithOAuth({ provider, options: { redirectTo } })
-    if (error || !data.url) {
+    try {
+      const { data, error } = await createClient().auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: callbackUrl(safeNext) },
+      })
+      if (error || !data.url) {
+        setMessage('This sign-in option is unavailable right now. Try email and password instead.')
+        setPending(false)
+        return
+      }
+      window.location.assign(data.url)
+    } catch {
       setPending(false)
       setMessage('This sign-in option is unavailable right now. Try email and password instead.')
-      return
     }
-    window.location.assign(data.url)
   }
 
   return (
@@ -102,7 +138,7 @@ export function AuthForm({ mode, next = '/dashboard', authError = false }: { mod
       </form>
       <p className="text-center text-sm text-muted-foreground">
         {isSignup ? 'Already a member?' : 'New to the Sib?'}{' '}
-        <Link className="font-medium text-primary underline-offset-4 hover:underline" href={`${isSignup ? '/login' : '/signup'}${next !== '/dashboard' ? `?next=${encodeURIComponent(next)}` : ''}`}>
+        <Link className="font-medium text-primary underline-offset-4 hover:underline" href={`${isSignup ? '/login' : '/signup'}${safeNext !== '/dashboard' ? `?next=${encodeURIComponent(safeNext)}` : ''}`}>
           {isSignup ? 'Sign in' : 'Create an account'}
         </Link>
       </p>

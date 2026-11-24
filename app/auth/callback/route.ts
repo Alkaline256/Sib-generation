@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getAuthRedirect } from '@/lib/auth-redirect'
 
 export async function GET(request: Request) {
   const url = new URL(request.url)
   const code = url.searchParams.get('code')
-  const next = url.searchParams.get('next')
-  const destination = next?.startsWith('/') && !next.startsWith('//') ? next : '/dashboard'
+  const destination = getAuthRedirect({
+    next: url.searchParams.get('next') ?? undefined,
+    redirectTo: url.searchParams.get('redirectTo') ?? undefined,
+  })
 
   if (code) {
     const supabase = await createClient()

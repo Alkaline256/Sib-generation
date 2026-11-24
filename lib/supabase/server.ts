@@ -8,6 +8,7 @@ export async function createClient() {
   if (!url || !key) throw new Error('Supabase is not configured.')
 
   return createServerClient(url, key, {
+    cookieOptions: { secure: process.env.NODE_ENV === 'production' },
     cookies: {
       getAll() {
         return cookieStore.getAll()

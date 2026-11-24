@@ -2,10 +2,13 @@ import Link from 'next/link'
 import { AuthForm } from '@/components/auth-form'
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { getAuthRedirect } from '@/lib/auth-redirect'
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
+type LoginSearchParams = { next?: string | string[]; redirectTo?: string | string[]; error?: string | string[] }
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<LoginSearchParams> }) {
   const params = await searchParams
-  const next = params.next?.startsWith('/') && !params.next.startsWith('//') ? params.next : '/dashboard'
+  const next = getAuthRedirect(params)
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (user) redirect(next)
@@ -15,6 +18,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <p className="mt-8 font-mono text-xs uppercase tracking-[0.16em] text-primary">Welcome back</p>
     <h1 id="auth-title" className="mt-2 font-display text-3xl font-semibold tracking-tight">Sign in to your Sib</h1>
     <p className="mt-2 mb-7 text-sm leading-relaxed text-muted-foreground">Pick up where your community left off.</p>
-    <AuthForm mode="login" next={next} authError={params.error === 'auth'} />
+    <AuthForm mode="login" next={next} authError={Array.isArray(params.error) ? params.error[0] === 'auth' : params.error === 'auth'} />
   </section></main>
 }

@@ -2,10 +2,13 @@ import Link from 'next/link'
 import { AuthForm } from '@/components/auth-form'
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { getAuthRedirect } from '@/lib/auth-redirect'
 
-export default async function SignupPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+type SignupSearchParams = { next?: string | string[]; redirectTo?: string | string[] }
+
+export default async function SignupPage({ searchParams }: { searchParams: Promise<SignupSearchParams> }) {
   const params = await searchParams
-  const next = params.next?.startsWith('/') && !params.next.startsWith('//') ? params.next : '/dashboard'
+  const next = getAuthRedirect(params)
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (user) redirect(next)

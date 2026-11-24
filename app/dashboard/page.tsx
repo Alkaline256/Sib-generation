@@ -20,6 +20,7 @@ export default async function DashboardPage() {
     : { data: [] }
   const roles = new Map(memberships.map((membership) => [membership.project_id, membership.role]))
   const projects = (projectResult.data ?? []).map((project) => ({ ...project, role: roles.get(project.id) ?? 'contributor' }))
+  const loadError = Boolean(profileResult.error || applicationResult.error || membershipResult.error || ('error' in projectResult && projectResult.error))
 
-  return <><SiteNav /><DashboardContent userId={user.id} email={user.email ?? ''} profile={profileResult.data} applications={applicationResult.data ?? []} projects={projects} /></>
+  return <><SiteNav /><DashboardContent userId={user.id} email={user.email ?? ''} profile={profileResult.data} applications={applicationResult.data ?? []} projects={projects} loadError={loadError} profileLoadError={Boolean(profileResult.error)} /></>
 }
