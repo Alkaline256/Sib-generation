@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowUpRightIcon, LayoutDashboardIcon, LogOutIcon, MenuIcon, XIcon } from 'lucide-react'
+import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
@@ -30,8 +31,8 @@ export function SiteNav() {
 
   React.useEffect(() => {
     const supabase = createClient()
-    supabase.auth.getUser().then(({ data }) => setUser(data.user ? { email: data.user.email } : null))
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ? { email: session.user.email } : null))
+    supabase.auth.getUser().then((result: { data: { user: { email?: string } | null } }) => setUser(result.data.user ? { email: result.data.user.email } : null))
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event: AuthChangeEvent, session: Session | null) => setUser(session?.user ? { email: session.user.email } : null))
     return () => subscription.unsubscribe()
   }, [])
 

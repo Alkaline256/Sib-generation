@@ -3,7 +3,7 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRightIcon, GithubIcon, LoaderCircleIcon } from 'lucide-react'
+import { ArrowRightIcon, LoaderCircleIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { createClient } from '@/lib/supabase/client'
@@ -85,7 +85,7 @@ export function AuthForm({ mode, next = '/dashboard', authError = false }: { mod
           <span aria-hidden="true" className="font-semibold">G</span> Continue with Google
         </Button>
         <Button type="button" variant="outline" size="lg" disabled={pending} onClick={() => socialSignIn('github')}>
-          <GithubIcon data-icon="inline-start" /> Continue with GitHub
+          <span aria-hidden="true" className="font-mono text-xs font-semibold">GH</span> Continue with GitHub
         </Button>
       </div>
       <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or use email<span className="h-px flex-1 bg-border" /></div>
