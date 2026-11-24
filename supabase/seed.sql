@@ -1,0 +1,3 @@
+-- Intentionally contains no fixture rows.
+-- Auth identities and their profiles are created through Supabase Auth; no reference tables
+-- or non-sensitive lookup data exist in this schema. Keep production/user data out of seeds.

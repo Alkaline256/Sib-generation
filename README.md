@@ -29,13 +29,22 @@ The connected database inspection does not expose Supabase Auth URL Configuratio
 
 ## Important behavior and edge cases to test
 
-The app currently has no Next.js Server Actions and no checked-in SQL migration or seed scripts. Its writes use the browser Supabase client, so validate unauthenticated behavior through those client/RPC calls and Supabase RLS—not by testing nonexistent server actions. The connected database reports five applied migrations; a fresh-database rerun was not performed because this repository has no migration/seed files to replay.
+## Database schema and migrations
 
-Read-only database inspection confirmed owner-scoped `profiles` and `cohort_applications` policies, a `sub_projects` insert policy requiring the signed-in user as steward, and a `set_project_membership` security-definer RPC that rejects a missing `auth.uid()`, has an empty search path, and uses `ON CONFLICT DO NOTHING`. The `project_members` table has a unique primary key on `(project_id, user_id)`; the catalog also contains a redundant second unique index on the same columns.
+- `supabase/migrations/001_schema_hardening.sql` is the canonical baseline for the five public tables, constraints, indexes, RLS policies, signup/profile trigger, role guard, membership RPC, and count synchronization trigger. It can initialize a fresh Supabase database and is written to safely reconcile the current schema.
+- `supabase/seed.sql` is intentionally empty: profiles belong to Auth identities, and there are no reference/lookup rows to seed. Keep real user/project data out of fixture files.
+- The hardening migration enforces trimmed text bounds: names 1–120 characters, bio 1–2,000, title 1–160, summary 1–2,000, motivation 1–4,000. `github_url` and `repo_url` must be valid-looking HTTPS URLs no longer than 2,048 characters. Cohort applications are unique by `(user_id, track)`.
+- Profile self-inserts are limited to the `learner` role; a `BEFORE UPDATE` trigger prevents a user from changing their own role. Cohort applications are read/insert-only for the owner. Public newsletter submissions remain insert-only.
+
+The connected database had five historical migrations (including two with the same name) but no corresponding SQL files in this repository. The checked-in baseline consolidates the current schema; it does not recreate that historical migration ledger. Validate it on a fresh Supabase environment before using it as the sole source for future migration history.
+
+The app has no Next.js Server Actions; its writes use the browser Supabase client and RPCs, so validate unauthenticated behavior through those calls and RLS. Read-only database inspection confirmed the existing owner-scoped policies, and the existing membership RPC rejects a missing `auth.uid()`. The `project_members` table has a unique primary key on `(project_id, user_id)` plus a redundant unique index, which the baseline drops. The baseline also removes the duplicate counter trigger and recomputes counts from membership rows.
 
 - **Unauthenticated writes:** sign out, then try to join/leave a project, submit a cohort application, propose a project, and update a profile. Each action should require authentication or be rejected by Supabase policies/RPC checks; no rows should be created or changed. Newsletter inserts are intentionally public and should be tested separately.
-- **Duplicate project joins:** join the same project repeatedly or send concurrent join requests. Membership should remain a single `(project_id, user_id)` row and the contributor count should not increment twice. Leaving should remove only the current user’s membership.
-- **Invalid repository URLs:** project repository links should render only for valid `https://` URLs; reject or hide `http:`, `javascript:`, malformed, and other non-HTTPS values.
+- **Duplicate project joins:** join the same project repeatedly or send concurrent join requests. Membership should remain a single `(project_id, user_id)` row and the contributor count should match `COUNT(*)`. Leaving should remove only the current user’s membership.
+- **Profile role tampering:** attempt to insert a profile with `role = 'steward'` and to update your own role. The insert policy must reject the first; the trigger must preserve the old role on update.
+- **Duplicate cohort applications:** submit twice for the same track; the unique `(user_id, track)` constraint must reject the duplicate.
+- **Invalid text and URLs:** overlong/blank text and malformed, `http:`, or `javascript:` repository/profile URLs should be rejected by constraints; valid `https://` URLs should persist.
 - **Newsletter duplicates:** submitting an already-subscribed email should show the duplicate state, not create another row.
 - **Post-migration verification:** run the read-only queries below after applying schema/policy migrations. Membership duplicates should return no rows; expected policies, triggers, and the RPC should be present.
 
