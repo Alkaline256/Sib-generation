@@ -5,15 +5,27 @@ import { SubProjects } from '@/components/sub-projects'
 import { ImpactGrid } from '@/components/impact-grid'
 import { DualCta } from '@/components/dual-cta'
 import { SiteFooter } from '@/components/site-footer'
+import { createClient } from '@/lib/supabase/server'
 
-export default function HomePage() {
+export default async function HomePage() {
+  const supabase = await createClient()
+  const [{ data: projects }, { data: { user } }] = await Promise.all([
+    supabase.from('sub_projects').select('id,title,slug,summary,status,category,tech_stack,countries,repo_url,contributor_count').order('created_at', { ascending: false }),
+    supabase.auth.getUser(),
+  ])
+  let memberProjectIds: string[] = []
+  if (user) {
+    const { data: memberships } = await supabase.from('project_members').select('project_id').eq('user_id', user.id)
+    memberProjectIds = (memberships ?? []).map((membership) => membership.project_id)
+  }
+
   return (
     <div className="min-h-screen bg-background">
       <SiteNav />
       <main>
         <Hero />
         <Vision />
-        <SubProjects />
+        <SubProjects projects={projects ?? []} memberProjectIds={memberProjectIds} />
         <ImpactGrid />
         <DualCta />
       </main>

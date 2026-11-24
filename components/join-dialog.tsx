@@ -1,177 +1,79 @@
 'use client'
 
 import * as React from 'react'
-import { ArrowRightIcon, CheckIcon } from 'lucide-react'
-
+import { ArrowRightIcon, CheckIcon, LoaderCircleIcon } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from '@/components/ui/field'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { createClient } from '@/lib/supabase/client'
 
 export type JoinTrack = 'lead' | 'learn'
 
-const TRACK_COPY: Record<
-  JoinTrack,
-  { badge: string; title: string; description: string; focusLabel: string; focusHint: string }
-> = {
-  lead: {
-    badge: 'Sub-project lead',
-    title: 'Share a skill or an idea',
-    description:
-      'Tell us what you want to build. Our stewards review new sub-project proposals every fortnight and pair you with contributors.',
-    focusLabel: 'What do you want to lead?',
-    focusHint: 'e.g. an offline-first clinic records system for rural Kaduna.',
-  },
-  learn: {
-    badge: 'Cohort applicant',
-    title: 'Join the next cohort',
-    description:
-      'Learn in the open alongside thousands of tech siblings. No fees, no gatekeeping — just consistent building.',
-    focusLabel: 'What do you want to learn?',
-    focusHint: 'e.g. backend engineering, data science, or product design.',
-  },
-}
-
-export function JoinDialog({
-  track,
-  children,
-}: {
-  track: JoinTrack
-  children: React.ReactNode
-}) {
+export function JoinDialog({ track, children }: { track: JoinTrack; children: React.ReactNode }) {
+  const router = useRouter()
   const [submitted, setSubmitted] = React.useState(false)
-  const copy = TRACK_COPY[track]
+  const [pending, setPending] = React.useState(false)
+  const [error, setError] = React.useState('')
+  const isProposal = track === 'lead'
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setPending(true)
+    setError('')
+    const client = createClient()
+    const { data: { user } } = await client.auth.getUser()
+    if (!user) { window.location.href = '/login?next=%2Fdashboard'; return }
+    const form = new FormData(event.currentTarget)
+
+    if (isProposal) {
+      const title = String(form.get('title') ?? '').trim()
+      const category = String(form.get('category') ?? '').trim()
+      const summary = String(form.get('summary') ?? '').trim()
+      const tech_stack = String(form.get('tech_stack') ?? '').split(',').map((value) => value.trim()).filter(Boolean).slice(0, 12)
+      const countries = String(form.get('countries') ?? '').split(',').map((value) => value.trim()).filter(Boolean).slice(0, 12)
+      const slug = `${title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)}-${crypto.randomUUID().slice(0, 8)}`
+      const { error: insertError } = await client.from('sub_projects').insert({ title, slug, summary, status: 'Brainstorming', category, tech_stack, countries, steward_id: user.id })
+      setPending(false)
+      if (insertError) { setError('We could not submit your idea. Please review the details and try again.'); return }
+    } else {
+      const full_name = String(form.get('full_name') ?? '').trim()
+      const country = String(form.get('country') ?? '').trim()
+      const trackName = String(form.get('cohort_track') ?? '').trim()
+      const experience_level = String(form.get('experience_level') ?? '').trim()
+      const motivation = String(form.get('motivation') ?? '').trim()
+      if (!user.email) { setPending(false); setError('Add a verified email to your account before applying.'); return }
+      const { error: insertError } = await client.from('cohort_applications').insert({ user_id: user.id, full_name, email: user.email, country, track: trackName, experience_level, motivation })
+      setPending(false)
+      if (insertError) { setError('We could not submit your application. Please try again.'); return }
+    }
     setSubmitted(true)
+    router.refresh()
   }
 
-  return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open) setSubmitted(false)
-      }}
-    >
-      <DialogTrigger render={children as React.ReactElement} />
-      <DialogContent className="sm:max-w-lg">
-        {submitted ? (
-          <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <span className="flex size-11 items-center justify-center rounded-full bg-verdant/15 text-verdant">
-              <CheckIcon className="size-5" aria-hidden="true" />
-            </span>
-            <DialogTitle className="font-display text-lg">
-              You&apos;re on the list
-            </DialogTitle>
-            <DialogDescription className="max-w-sm">
-              Welcome to the Sib. Watch your inbox — a steward from your region
-              will reach out with next steps.
-            </DialogDescription>
-            <DialogClose render={<Button variant="outline" size="lg" />}>
-              Done
-            </DialogClose>
-          </div>
-        ) : (
-          <>
-            <DialogHeader>
-              <Badge
-                variant="outline"
-                className="w-fit border-primary/30 font-mono text-[0.65rem] tracking-widest text-primary uppercase"
-              >
-                {copy.badge}
-              </Badge>
-              <DialogTitle className="font-display text-xl tracking-tight">
-                {copy.title}
-              </DialogTitle>
-              <DialogDescription>{copy.description}</DialogDescription>
-            </DialogHeader>
-
-            <form onSubmit={handleSubmit}>
-              <FieldGroup>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field>
-                    <FieldLabel htmlFor={`${track}-name`}>Full name</FieldLabel>
-                    <Input
-                      id={`${track}-name`}
-                      name="name"
-                      placeholder="Amara Okoye"
-                      autoComplete="name"
-                      required
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor={`${track}-country`}>Country</FieldLabel>
-                    <Input
-                      id={`${track}-country`}
-                      name="country"
-                      placeholder="Kenya"
-                      autoComplete="country-name"
-                      required
-                    />
-                  </Field>
-                </div>
-
-                <Field>
-                  <FieldLabel htmlFor={`${track}-email`}>Email</FieldLabel>
-                  <Input
-                    id={`${track}-email`}
-                    name="email"
-                    type="email"
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    required
-                  />
-                </Field>
-
-                <Field>
-                  <FieldLabel htmlFor={`${track}-focus`}>
-                    {copy.focusLabel}
-                  </FieldLabel>
-                  <Textarea
-                    id={`${track}-focus`}
-                    name="focus"
-                    rows={3}
-                    placeholder={copy.focusHint}
-                    required
-                  />
-                  <FieldDescription>
-                    Two or three sentences is plenty.
-                  </FieldDescription>
-                </Field>
-              </FieldGroup>
-
-              <DialogFooter className="mt-4">
-                <DialogClose render={<Button variant="ghost" size="lg" />}>
-                  Cancel
-                </DialogClose>
-                <Button type="submit" size="lg">
-                  Submit application
-                  <ArrowRightIcon
-                    data-icon="inline-end"
-                    className="transition-transform duration-200 group-hover/button:translate-x-0.5"
-                  />
-                </Button>
-              </DialogFooter>
-            </form>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  )
+  return <Dialog onOpenChange={(open) => { if (!open) { setSubmitted(false); setError('') } }}>
+    <DialogTrigger render={children as React.ReactElement} />
+    <DialogContent className="sm:max-w-lg">
+      {submitted ? <div className="flex flex-col items-center gap-3 py-6 text-center"><span className="flex size-11 items-center justify-center rounded-full bg-verdant/15 text-verdant"><CheckIcon className="size-5" aria-hidden="true" /></span><DialogTitle className="font-display text-lg">{isProposal ? 'Idea submitted' : 'Application received'}</DialogTitle><DialogDescription className="max-w-sm">{isProposal ? 'Your project idea is now in Brainstorming. A steward will be in touch as the community reviews it.' : 'Your application is linked to your member profile. You can follow its status in your dashboard.'}</DialogDescription><DialogClose render={<Button variant="outline" size="lg" />}>Done</DialogClose></div> : <>
+        <DialogHeader><Badge variant="outline" className="w-fit border-primary/30 font-mono text-[0.65rem] tracking-widest text-primary uppercase">{isProposal ? 'New sub-project' : 'Cohort application'}</Badge><DialogTitle className="font-display text-xl tracking-tight">{isProposal ? 'Put an idea in motion' : 'Apply to a cohort'}</DialogTitle><DialogDescription>{isProposal ? 'Share an African technology challenge you want to solve with the community.' : 'Your application is securely connected to your signed-in member account.'}</DialogDescription></DialogHeader>
+        <form onSubmit={handleSubmit}><FieldGroup>
+          {isProposal ? <>
+            <Field><FieldLabel htmlFor="proposal-title">Project title</FieldLabel><Input id="proposal-title" name="title" minLength={3} maxLength={100} required placeholder="e.g. Community Health Data Exchange" /></Field>
+            <div className="grid gap-4 sm:grid-cols-2"><Field><FieldLabel htmlFor="proposal-category">Category</FieldLabel><select id="proposal-category" name="category" required className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option value="infrastructure">Open source infrastructure</option><option value="ai">AI &amp; data</option><option value="community">Local tech hubs</option><option value="agriculture">Agriculture</option><option value="other">Other</option></select></Field><Field><FieldLabel htmlFor="proposal-countries">Countries</FieldLabel><Input id="proposal-countries" name="countries" required placeholder="Kenya, Ghana" /></Field></div>
+            <Field><FieldLabel htmlFor="proposal-stack">Skills or tools needed</FieldLabel><Input id="proposal-stack" name="tech_stack" placeholder="React, product design, research" /><FieldDescription>Separate multiple skills with commas.</FieldDescription></Field>
+            <Field><FieldLabel htmlFor="proposal-summary">What will this project build?</FieldLabel><Textarea id="proposal-summary" name="summary" rows={4} minLength={20} maxLength={1000} required placeholder="Describe the problem and the change you want to make." /></Field>
+          </> : <>
+            <Field><FieldLabel htmlFor="application-name">Full name</FieldLabel><Input id="application-name" name="full_name" autoComplete="name" defaultValue="" minLength={2} maxLength={100} required /></Field>
+            <div className="grid gap-4 sm:grid-cols-2"><Field><FieldLabel htmlFor="application-country">Country</FieldLabel><Input id="application-country" name="country" autoComplete="country-name" maxLength={100} required /></Field><Field><FieldLabel htmlFor="application-track">Track</FieldLabel><select id="application-track" name="cohort_track" className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option>Software engineering</option><option>Data and AI</option><option>Product design</option><option>Cybersecurity</option><option>Cloud and DevOps</option></select></Field></div>
+            <Field><FieldLabel htmlFor="experience-level">Experience level</FieldLabel><select id="experience-level" name="experience_level" className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option>Beginner</option><option>Intermediate</option><option>Advanced</option><option>Career switcher</option></select></Field>
+            <Field><FieldLabel htmlFor="application-motivation">Why do you want to join?</FieldLabel><Textarea id="application-motivation" name="motivation" rows={3} minLength={20} maxLength={1500} required placeholder="Tell us what you hope to learn or build." /></Field>
+          </>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        </FieldGroup><DialogFooter className="mt-4"><DialogClose render={<Button variant="ghost" size="lg" />}>Cancel</DialogClose><Button type="submit" size="lg" disabled={pending}>{pending && <LoaderCircleIcon data-icon="inline-start" className="animate-spin" />}{pending ? 'Submitting…' : isProposal ? 'Submit idea' : 'Submit application'}{!pending && <ArrowRightIcon data-icon="inline-end" />}</Button></DialogFooter></form>
+      </>}
+    </DialogContent>
+  </Dialog>
 }
