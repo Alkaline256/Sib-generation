@@ -10,14 +10,19 @@ export function NewsletterForm() {
   const [state, setState] = React.useState<'idle' | 'pending' | 'success' | 'duplicate' | 'error'>('idle')
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setState('pending')
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
     const email = String(form.get('email') ?? '').trim().toLowerCase()
-    const { error } = await createClient().from('newsletter_subscribers').insert({ email })
-    if (error?.code === '23505') { setState('duplicate'); return }
-    if (error) { setState('error'); return }
-    setState('success')
-    event.currentTarget.reset()
+    setState('pending')
+    try {
+      const { error } = await createClient().from('newsletter_subscribers').insert({ email })
+      if (error?.code === '23505') { setState('duplicate'); return }
+      if (error) { setState('error'); return }
+      formElement.reset()
+      setState('success')
+    } catch {
+      setState('error')
+    }
   }
   if (state === 'success') return <p role="status" className="flex items-center gap-2 text-sm text-verdant"><CheckIcon className="size-4" aria-hidden="true" />You&apos;re subscribed. Welcome to the Sib.</p>
   if (state === 'duplicate') return <p role="status" className="text-sm text-muted-foreground">You&apos;re already on the list. Thanks for staying connected.</p>
