@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 
 const LINKS = [
   { label: 'Our Mission', href: '/#mission' },
-  { label: 'Sub-Projects', href: '/#sub-projects' },
+  { label: 'Sub-Projects', href: '/#projects' },
   { label: 'Talent Hub', href: '/#talent-hub' },
   { label: 'Community', href: '/#community' },
 ]

@@ -42,7 +42,7 @@ export function Hero() {
             <Button
               size="lg"
               nativeButton={false}
-              render={<a href="#sub-projects" />}
+              render={<a href="#projects" />}
               className="group/button h-11 px-5 text-[0.95rem] transition-all duration-300 hover:shadow-[0_0_28px_-4px] hover:shadow-primary/60"
             >
               Explore Sub-Projects
