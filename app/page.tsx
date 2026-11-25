@@ -31,7 +31,7 @@ export default async function HomePage() {
         <Hero />
         <Vision />
         <SubProjects projects={projects ?? []} memberProjectIds={memberProjectIds} />
-        <ImpactGrid />
+        <ImpactGrid projectCount={projects.length} />
         <DualCta />
       </main>
       <SiteFooter />

@@ -4,6 +4,7 @@ import { ArrowRightIcon, SparklesIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { JoinDialog } from '@/components/join-dialog'
+import { ACTIVE_CHAPTERS } from '@/lib/site'
 
 export function Hero() {
   return (
@@ -64,7 +65,7 @@ export function Hero() {
           </div>
 
           <p className="border-t border-border pt-6 font-mono text-xs tracking-[0.14em] text-muted-foreground/80 uppercase">
-            Nigeria · Kenya · Ghana · Rwanda · Zambia · Senegal · Tanzania
+            {ACTIVE_CHAPTERS.join(' · ')}
           </p>
         </div>
 

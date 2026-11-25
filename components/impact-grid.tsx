@@ -1,12 +1,20 @@
 import { ClockIcon, CodeIcon, GlobeIcon, UsersRoundIcon } from 'lucide-react'
 
 import { SectionHeading } from '@/components/section-heading'
+import { ACTIVE_CHAPTERS } from '@/lib/site'
 
-const METRICS = [
+type Metric = {
+  icon: typeof GlobeIcon
+  value: string | null
+  label: string
+  detail: string
+}
+
+const METRICS: Metric[] = [
   {
     icon: GlobeIcon,
-    value: '10+',
-    label: 'Countries connected',
+    value: String(ACTIVE_CHAPTERS.length),
+    label: 'Active chapters',
     detail: 'From Lagos to Lusaka, one collective backlog.',
   },
   {
@@ -23,26 +31,13 @@ const METRICS = [
   },
   {
     icon: CodeIcon,
-    value: '18',
+    value: null,
     label: 'Live sub-projects',
-    detail: 'Open repositories, member-owned roadmaps.',
+    detail: 'Member-led projects in the live catalog.'
   },
 ]
 
-const COUNTRIES = [
-  'Nigeria',
-  'Kenya',
-  'Ghana',
-  'Rwanda',
-  'Zambia',
-  'Senegal',
-  'Tanzania',
-  'Uganda',
-  'Cameroon',
-  'Ethiopia',
-]
-
-export function ImpactGrid() {
+export function ImpactGrid({ projectCount }: { projectCount: number }) {
   return (
     <section
       id="talent-hub"
@@ -72,7 +67,7 @@ export function ImpactGrid() {
                   <metric.icon className="size-4" aria-hidden="true" />
                 </span>
                 <dt className="font-display text-4xl font-semibold tracking-tighter text-foreground">
-                  {metric.value}
+                  {metric.value ?? projectCount}
                 </dt>
                 <dd className="flex flex-col gap-1.5">
                   <span className="font-mono text-[0.68rem] tracking-[0.14em] text-primary uppercase">
@@ -91,7 +86,7 @@ export function ImpactGrid() {
               Active chapters
             </span>
             <ul className="flex flex-wrap gap-2">
-              {COUNTRIES.map((country) => (
+              {ACTIVE_CHAPTERS.map((country) => (
                 <li
                   key={country}
                   className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground transition-colors duration-200 hover:border-primary/40 hover:text-primary"

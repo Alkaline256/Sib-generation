@@ -1,26 +1,36 @@
 import { NewsletterForm } from '@/components/newsletter-form'
+import { JoinDialog } from '@/components/join-dialog'
+
+const LINK_CLASS = 'text-sm text-muted-foreground transition-colors duration-200 hover:text-primary'
+const LEGAL_LINK_CLASS = 'text-xs text-muted-foreground transition-colors duration-200 hover:text-primary'
 
 const COLUMNS = [
   {
     title: 'Sub-topics',
     links: [
-      'Open Source Infra',
-      'AI & Data',
-      'Local Tech Hubs',
-      'Language & Data',
-      'Civic & Energy',
+      { label: 'Open Source Infra', href: '/#projects' },
+      { label: 'AI & Data', href: '/#projects' },
+      { label: 'Local Tech Hubs', href: '/#projects' },
+      { label: 'Language & Data', href: '/#projects' },
+      { label: 'Civic & Energy', href: '/#projects' },
     ],
   },
   {
     title: 'Quick links',
     links: [
-      'Our Mission',
-      'Sub-Projects',
-      'Talent Hub',
-      'Community',
-      'Become a mentor',
+      { label: 'Our Mission', href: '/#mission' },
+      { label: 'Sub-Projects', href: '/#projects' },
+      { label: 'Talent Hub', href: '/#talent-hub' },
+      { label: 'Community', href: '/#community' },
+      { label: 'Become a mentor', track: 'mentor' },
     ],
   },
+]
+
+const LEGAL_LINKS = [
+  { label: 'Code of Conduct', href: '/code-of-conduct' },
+  { label: 'Privacy', href: '/privacy' },
+  { label: 'Contact', href: '/contact' },
 ]
 
 export function SiteFooter() {
@@ -57,13 +67,14 @@ export function SiteFooter() {
               </h2>
               <ul className="mt-4 flex flex-col gap-2.5">
                 {column.links.map((link) => (
-                  <li key={link}>
-                    <a
-                      href="#top"
-                      className="text-sm text-muted-foreground transition-colors duration-200 hover:text-primary"
-                    >
-                      {link}
-                    </a>
+                  <li key={link.label}>
+                    {link.track === 'mentor' ? (
+                      <JoinDialog track="mentor">
+                        <button type="button" className={LINK_CLASS}>{link.label}</button>
+                      </JoinDialog>
+                    ) : (
+                      <a href={link.href} className={LINK_CLASS}>{link.label}</a>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -88,14 +99,9 @@ export function SiteFooter() {
             collective.
           </p>
           <ul className="flex flex-wrap items-center gap-5">
-            {['Code of Conduct', 'Privacy', 'Contact'].map((item) => (
-              <li key={item}>
-                <a
-                  href="#top"
-                  className="text-xs text-muted-foreground transition-colors duration-200 hover:text-primary"
-                >
-                  {item}
-                </a>
+            {LEGAL_LINKS.map((link) => (
+              <li key={link.label}>
+                <a href={link.href} className={LEGAL_LINK_CLASS}>{link.label}</a>
               </li>
             ))}
           </ul>
