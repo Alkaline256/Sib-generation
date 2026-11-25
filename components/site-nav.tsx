@@ -4,6 +4,7 @@ import * as React from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowUpRightIcon, LayoutDashboardIcon, LogOutIcon, MenuIcon, XIcon } from 'lucide-react'
+import { MemberAvatar, type AvatarType } from '@/components/member-avatar'
 import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
@@ -14,9 +15,11 @@ const LINKS = [
   { label: 'Sub-Projects', href: '/#projects' },
   { label: 'Talent Hub', href: '/#talent-hub' },
   { label: 'Community', href: '/#community' },
+  { label: 'Members', href: '/members' },
+  { label: 'Giants', href: '/giants' },
 ]
 
-type NavUser = { id: string; email: string; name: string; avatarUrl: string | null; initials: string }
+type NavUser = { id: string; email: string; name: string; avatarType: AvatarType; avatarValue: string; isGiant: boolean }
 
 function toNavUser(user: User | null): NavUser | null {
   if (!user) return null
@@ -25,26 +28,21 @@ function toNavUser(user: User | null): NavUser | null {
   const name = [metadata.full_name, metadata.name, metadata.display_name].find(
     (value): value is string => typeof value === 'string' && value.trim().length > 0,
   )?.trim() ?? email.split('@')[0] ?? 'Member'
-  const avatarValue = metadata.avatar_url ?? metadata.picture
-  let avatarUrl: string | null = null
-  if (typeof avatarValue === 'string') {
+  const metadataAvatar = metadata.avatar_url ?? metadata.picture
+  let avatarValue = 'lion'
+  let avatarType: AvatarType = 'preset'
+  if (typeof metadataAvatar === 'string') {
     try {
-      const parsed = new URL(avatarValue)
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') avatarUrl = parsed.href
+      const parsed = new URL(metadataAvatar)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        avatarValue = parsed.href
+        avatarType = 'upload'
+      }
     } catch {
-      avatarUrl = null
+      avatarValue = 'lion'
     }
   }
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
-  return { id: user.id, email, name, avatarUrl, initials: initials || 'M' }
-}
-
-function UserAvatar({ user }: { user: NavUser }) {
-  return (
-    <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/15 text-xs font-semibold text-primary ring-1 ring-primary/25">
-      {user.avatarUrl ? <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /> : user.initials}
-    </span>
-  )
+  return { id: user.id, email, name, avatarType, avatarValue, isGiant: false }
 }
 
 export function SiteNav() {
@@ -85,15 +83,29 @@ export function SiteNav() {
   }, [])
 
   React.useEffect(() => {
+    const onProfileUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ fullName: string; avatarType: AvatarType; avatarValue: string; isGiant: boolean }>).detail
+      if (!detail) return
+      setUser((current) => current ? { ...current, name: detail.fullName, avatarType: detail.avatarType, avatarValue: detail.avatarValue, isGiant: detail.isGiant } : current)
+    }
+    window.addEventListener('itsib:member-profile-updated', onProfileUpdated)
+    return () => window.removeEventListener('itsib:member-profile-updated', onProfileUpdated)
+  }, [])
+
+  React.useEffect(() => {
     if (!user?.id) return
     let active = true
     void (async () => {
       try {
-        const { data } = await createClient().from('profiles').select('full_name').eq('id', user.id).maybeSingle()
-        if (!active || !data?.full_name) return
+        const client = createClient()
+        let { data } = await client.from('profiles').select('full_name,avatar_type,avatar_value,is_giant').eq('user_id', user.id).maybeSingle()
+        if (!data) {
+          const fallback = await client.from('profiles').select('full_name,avatar_type,avatar_value,is_giant').eq('id', user.id).maybeSingle()
+          data = fallback.data
+        }
+        if (!active || !data) return
         const name = String(data.full_name).trim()
-        const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'M'
-        setUser((current) => current?.id === user.id ? { ...current, name, initials } : current)
+        setUser((current) => current?.id === user.id ? { ...current, name, avatarType: data.avatar_type, avatarValue: data.avatar_value, isGiant: data.is_giant } : current)
       } catch {
         return
       }
@@ -132,8 +144,8 @@ export function SiteNav() {
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {user ? (
             <>
-              <Link href="/dashboard" aria-label={`Dashboard for ${user.name}`} className="flex max-w-[132px] items-center gap-2 rounded-md px-1.5 py-1 text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:max-w-none sm:px-2">
-                <UserAvatar user={user} />
+              <Link href="/profile" aria-label={`Profile for ${user.name}`} className="flex max-w-[132px] items-center gap-2 rounded-md px-1.5 py-1 text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:max-w-none sm:px-2">
+                <MemberAvatar avatarType={user.avatarType} avatarValue={user.avatarValue} fullName={user.name} isGiant={user.isGiant} size="sm" />
                 <span className="max-w-[72px] truncate text-xs font-medium sm:max-w-[120px] sm:text-sm">{user.name}</span>
               </Link>
               <Button variant="ghost" size="sm" onClick={signOut} className="hidden text-muted-foreground md:inline-flex"><LogOutIcon data-icon="inline-start" />Sign out</Button>
@@ -148,7 +160,7 @@ export function SiteNav() {
           <Button variant="ghost" size="icon-lg" className="md:hidden" aria-expanded={open} aria-controls="mobile-nav" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen((value) => !value)}>{open ? <XIcon /> : <MenuIcon />}</Button>
         </div>
       </nav>
-      {open && <div id="mobile-nav" className="border-t border-border/70 bg-background/95 backdrop-blur-xl md:hidden"><ul className="mx-auto flex max-w-6xl flex-col gap-1 px-5 py-4">{LINKS.map((link) => <li key={link.href}><a href={navHref(link.href)} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">{link.label}</a></li>)}<li className="mt-2">{user ? <Button size="lg" nativeButton={false} render={<Link href="/dashboard" />} onClick={() => setOpen(false)} className="w-full"><LayoutDashboardIcon data-icon="inline-start" />Dashboard</Button> : <div className="grid grid-cols-2 gap-2"><Button variant="outline" size="lg" nativeButton={false} render={<Link href="/login" />} onClick={() => setOpen(false)}>Log in</Button><Button size="lg" nativeButton={false} render={<Link href="/signup" />} onClick={() => setOpen(false)}>Join the Sib<ArrowUpRightIcon data-icon="inline-end" /></Button></div>}</li>{user && <li><Button variant="ghost" size="lg" onClick={signOut} className="w-full"><LogOutIcon data-icon="inline-start" />Sign out</Button></li>}{signOutError && <li><p role="alert" className="px-3 py-2 text-sm text-destructive">{signOutError}</p></li>}</ul></div>}
+      {open && <div id="mobile-nav" className="border-t border-border/70 bg-background/95 backdrop-blur-xl md:hidden"><ul className="mx-auto flex max-w-6xl flex-col gap-1 px-5 py-4">{LINKS.map((link) => <li key={link.href}><a href={navHref(link.href)} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">{link.label}</a></li>)}<li className="mt-2">{user ? <div className="grid grid-cols-2 gap-2"><Button variant="outline" size="lg" nativeButton={false} render={<Link href="/dashboard" />} onClick={() => setOpen(false)}><LayoutDashboardIcon data-icon="inline-start" />Dashboard</Button><Button size="lg" nativeButton={false} render={<Link href="/profile" />} onClick={() => setOpen(false)}><MemberAvatar avatarType={user.avatarType} avatarValue={user.avatarValue} fullName={user.name} isGiant={user.isGiant} size="sm" />Profile</Button></div> : <div className="grid grid-cols-2 gap-2"><Button variant="outline" size="lg" nativeButton={false} render={<Link href="/login" />} onClick={() => setOpen(false)}>Log in</Button><Button size="lg" nativeButton={false} render={<Link href="/signup" />} onClick={() => setOpen(false)}>Join the Sib<ArrowUpRightIcon data-icon="inline-end" /></Button></div>}</li>{user && <li><Button variant="ghost" size="lg" onClick={signOut} className="w-full"><LogOutIcon data-icon="inline-start" />Sign out</Button></li>}{signOutError && <li><p role="alert" className="px-3 py-2 text-sm text-destructive">{signOutError}</p></li>}</ul></div>}
     </header>
   )
 }
