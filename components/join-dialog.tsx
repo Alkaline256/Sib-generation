@@ -39,7 +39,7 @@ export function JoinDialog({ track, children }: { track: JoinTrack; children: Re
   const [error, setError] = React.useState('')
   const isProposal = track === 'lead'
 
-  function handleOpenChange(nextOpen: boolean) {
+  async function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen) {
       setOpen(false)
       setSubmitted(false)
@@ -50,13 +50,16 @@ export function JoinDialog({ track, children }: { track: JoinTrack; children: Re
       setOpen(true)
       return
     }
-    void createClient().auth.getUser().then(({ data: { user }, error: authError }) => {
+    try {
+      const { data: { user }, error: authError } = await createClient().auth.getUser()
       if (authError || !user) {
         router.push('/login?next=%2F%23projects')
         return
       }
       setOpen(true)
-    }).catch(() => router.push('/login?next=%2F%23projects'))
+    } catch {
+      router.push('/login?next=%2F%23projects')
+    }
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
