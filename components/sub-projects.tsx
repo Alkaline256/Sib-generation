@@ -42,7 +42,7 @@ function normalizeCategory(value: string) {
 }
 
 function safeRepository(value: string | null) {
-  if (!value) return null
+  if (!value || !/^https:\/\//i.test(value)) return null
   try {
     const url = new URL(value)
     return url.protocol === 'https:' && url.hostname && !url.username && !url.password ? url.href : null

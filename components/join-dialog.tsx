@@ -22,7 +22,7 @@ function makeProjectSlug(title: string, suffix?: string) {
 
 function isValidHttpsUrl(value: string) {
   if (!value) return true
-  if (value.length > 2048) return false
+  if (value.length > 2048 || !/^https:\/\//i.test(value)) return false
   try {
     const url = new URL(value)
     return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password
@@ -33,10 +33,31 @@ function isValidHttpsUrl(value: string) {
 
 export function JoinDialog({ track, children }: { track: JoinTrack; children: React.ReactNode }) {
   const router = useRouter()
+  const [open, setOpen] = React.useState(false)
   const [submitted, setSubmitted] = React.useState(false)
   const [pending, setPending] = React.useState(false)
   const [error, setError] = React.useState('')
   const isProposal = track === 'lead'
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setOpen(false)
+      setSubmitted(false)
+      setError('')
+      return
+    }
+    if (!isProposal) {
+      setOpen(true)
+      return
+    }
+    void createClient().auth.getUser().then(({ data: { user }, error: authError }) => {
+      if (authError || !user) {
+        router.push('/login?next=%2F%23projects')
+        return
+      }
+      setOpen(true)
+    }).catch(() => router.push('/login?next=%2F%23projects'))
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -115,7 +136,7 @@ export function JoinDialog({ track, children }: { track: JoinTrack; children: Re
     }
   }
 
-  return <Dialog onOpenChange={(open) => { if (!open) { setSubmitted(false); setError('') } }}>
+  return <Dialog open={open} onOpenChange={handleOpenChange}>
     <DialogTrigger render={children as React.ReactElement} />
     <DialogContent className="sm:max-w-lg">
       {submitted ? <div className="flex flex-col items-center gap-3 py-6 text-center"><span className="flex size-11 items-center justify-center rounded-full bg-verdant/15 text-verdant"><CheckIcon className="size-5" aria-hidden="true" /></span><DialogTitle className="font-display text-lg">{isProposal ? 'Idea submitted' : 'Application received'}</DialogTitle><DialogDescription className="max-w-sm">{isProposal ? 'Your project idea is now in Brainstorming. A steward will be in touch as the community reviews it.' : 'Your application is linked to your member profile. You can follow its status in your dashboard.'}</DialogDescription><DialogClose render={<Button variant="outline" size="lg" />}>Done</DialogClose></div> : <>
