@@ -1,6 +1,13 @@
+import type { Metadata } from 'next'
 import { SiteNav } from '@/components/site-nav'
 import { MemberDirectory } from '@/components/member-directory'
 import { createClient } from '@/lib/supabase/server'
+
+export const metadata: Metadata = {
+  title: 'Members | Itsib Africa',
+  description: 'Discover builders, mentors, and collaborators across the Itsib Africa Siblinghood.',
+  openGraph: { title: 'Members | Itsib Africa', description: 'Discover builders, mentors, and collaborators across the Itsib Africa Siblinghood.' },
+}
 
 export default async function MembersPage() {
   const supabase = await createClient()

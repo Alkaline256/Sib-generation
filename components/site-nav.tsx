@@ -83,6 +83,16 @@ export function SiteNav() {
   }, [])
 
   React.useEffect(() => {
+    const onProfileUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ fullName: string; avatarType: AvatarType; avatarValue: string; isGiant: boolean }>).detail
+      if (!detail) return
+      setUser((current) => current ? { ...current, name: detail.fullName, avatarType: detail.avatarType, avatarValue: detail.avatarValue, isGiant: detail.isGiant } : current)
+    }
+    window.addEventListener('itsib:member-profile-updated', onProfileUpdated)
+    return () => window.removeEventListener('itsib:member-profile-updated', onProfileUpdated)
+  }, [])
+
+  React.useEffect(() => {
     if (!user?.id) return
     let active = true
     void (async () => {

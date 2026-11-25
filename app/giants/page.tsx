@@ -1,6 +1,13 @@
+import type { Metadata } from 'next'
 import { SiteNav } from '@/components/site-nav'
 import { GiantsContent } from '@/components/giants-content'
 import { createClient } from '@/lib/supabase/server'
+
+export const metadata: Metadata = {
+  title: 'Hall of Giants | Itsib Africa',
+  description: 'Celebrate the builders, mentors, and stewards whose contributions lift the Itsib Africa Siblinghood.',
+  openGraph: { title: 'Hall of Giants | Itsib Africa', description: 'Celebrate the builders, mentors, and stewards whose contributions lift the Itsib Africa Siblinghood.' },
+}
 
 export default async function GiantsPage() {
   const supabase = await createClient()

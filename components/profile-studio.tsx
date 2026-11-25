@@ -11,6 +11,12 @@ import { createClient } from '@/lib/supabase/client'
 
 type Profile = { full_name: string; role_title: string | null; bio: string | null; avatar_type: AvatarType; avatar_value: string; is_giant: boolean; is_locked: boolean }
 
+type NavigationProfile = { fullName: string; avatarType: AvatarType; avatarValue: string; isGiant: boolean }
+
+function notifyNavigation(profile: NavigationProfile) {
+  window.dispatchEvent(new CustomEvent('itsib:member-profile-updated', { detail: profile }))
+}
+
 function cropSquareJpeg(file: File) {
   return new Promise<Blob>((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file)
@@ -65,6 +71,7 @@ export function ProfileStudio({ userId, initialProfile }: { userId: string; init
       setAvatarValue(previous.avatarValue)
       setFeedback({ message: 'Could not update your avatar. Please try again.', error: true })
     } else {
+      notifyNavigation({ fullName: fullName.trim() || initialProfile.full_name, avatarType: 'preset', avatarValue: animal, isGiant: initialProfile.is_giant })
       setFeedback({ message: `${animal[0].toUpperCase()}${animal.slice(1)} avatar saved.`, error: false })
     }
   }
@@ -73,6 +80,10 @@ export function ProfileStudio({ userId, initialProfile }: { userId: string; init
     if (locked) return
     if (!file.type.startsWith('image/')) {
       setFeedback({ message: 'Choose an image file to upload.', error: true })
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setFeedback({ message: 'Choose an image smaller than 10 MB.', error: true })
       return
     }
     setUploading(true)
@@ -88,6 +99,7 @@ export function ProfileStudio({ userId, initialProfile }: { userId: string; init
       if (profileError) throw profileError
       setAvatarType('upload')
       setAvatarValue(publicUrl)
+      notifyNavigation({ fullName: fullName.trim() || initialProfile.full_name, avatarType: 'upload', avatarValue: publicUrl, isGiant: initialProfile.is_giant })
       setFeedback({ message: 'Your gallery photo is saved.', error: false })
     } catch {
       setFeedback({ message: 'Photo upload failed. Check your connection and try again.', error: true })
@@ -114,7 +126,13 @@ export function ProfileStudio({ userId, initialProfile }: { userId: string; init
       updated_at: new Date().toISOString(),
     }).eq('id', userId).select('id').single()
     setSaving(false)
-    setFeedback(error ? { message: 'Could not save your profile. Please try again.', error: true } : { message: 'Profile saved successfully.', error: false })
+    if (error) {
+      setFeedback({ message: 'Could not save your profile. Please try again.', error: true })
+    } else {
+      setFullName(cleanName)
+      notifyNavigation({ fullName: cleanName, avatarType, avatarValue, isGiant: initialProfile.is_giant })
+      setFeedback({ message: 'Profile saved successfully.', error: false })
+    }
   }
 
   return <main className="mx-auto min-h-screen w-full max-w-6xl px-4 pb-20 pt-24 sm:px-6 sm:pt-28 lg:px-8">
