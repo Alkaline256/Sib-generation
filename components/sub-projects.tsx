@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import Link from 'next/link'
-import { ArrowUpRightIcon, UsersRoundIcon } from 'lucide-react'
+import { ArrowUpRightIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -45,7 +45,7 @@ function safeRepository(value: string | null) {
   if (!value) return null
   try {
     const url = new URL(value)
-    return url.protocol === 'https:' ? url.href : null
+    return url.protocol === 'https:' && url.hostname && !url.username && !url.password ? url.href : null
   } catch {
     return null
   }
@@ -55,7 +55,7 @@ function ProjectCard({ project, initialMember }: { project: Project; initialMemb
   const repo = safeRepository(project.repo_url)
   return <Card className="glow-border group flex h-full flex-col justify-between gap-5 bg-card/60 ring-border transition-colors duration-300 hover:bg-card">
     <CardHeader className="gap-3"><div className="flex items-center justify-between gap-3"><Badge variant="outline" className={cn('h-6 font-mono text-[0.65rem] tracking-[0.12em] uppercase', STATUS_STYLES[project.status] ?? STATUS_STYLES.Brainstorming)}>{project.status}</Badge><Badge variant="secondary" className="max-w-[60%] truncate text-[0.65rem]">{normalizeCategory(project.category)}</Badge></div><CardTitle className="font-display text-lg tracking-tight"><Link href={`/projects/${encodeURIComponent(project.slug)}`} className="rounded-sm outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50">{project.title}</Link></CardTitle><p className="text-sm leading-relaxed text-muted-foreground">{project.summary}</p></CardHeader>
-    <CardContent><div className="flex flex-wrap gap-2 pb-4">{project.tech_stack.map((tool) => <span key={tool} className="rounded-md bg-muted px-2 py-1 font-mono text-[0.7rem] text-muted-foreground">{tool}</span>)}</div><div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"><span className="flex items-center gap-1.5 text-xs text-muted-foreground"><UsersRoundIcon className="size-3.5" aria-hidden="true" />{project.contributor_count} contributors</span><span className="font-mono text-xs tracking-wide text-muted-foreground">{project.countries.join(' · ')}</span><ProjectMembershipButton projectId={project.id} initialMember={initialMember} initialCount={project.contributor_count} /></div><div className="mt-4 flex flex-wrap items-center gap-4 border-t border-border pt-3"><Link href={`/projects/${encodeURIComponent(project.slug)}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">Project details</Link>{repo && <a href={repo} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline">View Repo<ArrowUpRightIcon aria-hidden="true" className="size-3.5" /><span className="sr-only"> (opens in a new tab)</span></a>}</div></CardContent>
+    <CardContent><div className="flex flex-wrap gap-2 pb-4">{project.tech_stack.map((tool) => <span key={tool} className="rounded-md bg-muted px-2 py-1 font-mono text-[0.7rem] text-muted-foreground">{tool}</span>)}</div><div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"><span className="font-mono text-xs tracking-wide text-muted-foreground">{project.countries.join(' · ')}</span><ProjectMembershipButton projectId={project.id} initialMember={initialMember} initialCount={project.contributor_count} /></div><div className="mt-4 flex flex-wrap items-center gap-4 border-t border-border pt-3"><Link href={`/projects/${encodeURIComponent(project.slug)}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">Project details</Link>{repo && <a href={repo} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline">View Repo<ArrowUpRightIcon aria-hidden="true" className="size-3.5" /><span className="sr-only"> (opens in a new tab)</span></a>}</div></CardContent>
   </Card>
 }
 

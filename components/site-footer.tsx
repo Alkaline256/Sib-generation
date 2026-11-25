@@ -4,11 +4,11 @@ const COLUMNS = [
   {
     title: 'Sub-topics',
     links: [
-      'Open Source Infrastructure',
-      'AI for Agriculture',
+      'Open Source Infra',
+      'AI & Data',
       'Local Tech Hubs',
-      'Language & Data Sovereignty',
-      'Civic Technology',
+      'Language & Data',
+      'Civic & Energy',
     ],
   },
   {

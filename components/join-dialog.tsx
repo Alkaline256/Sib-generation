@@ -12,6 +12,24 @@ import { Textarea } from '@/components/ui/textarea'
 import { createClient } from '@/lib/supabase/client'
 
 export type JoinTrack = 'lead' | 'learn'
+const PROJECT_CATEGORIES = ['Open Source Infra', 'AI & Data', 'Local Tech Hubs', 'Language & Data', 'Civic & Energy']
+
+function makeProjectSlug(title: string, suffix?: string) {
+  const base = title.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'community-project'
+  if (!suffix) return base
+  return `${base.slice(0, 60 - suffix.length - 1).replace(/-+$/g, '')}-${suffix}`
+}
+
+function isValidHttpsUrl(value: string) {
+  if (!value) return true
+  if (value.length > 2048) return false
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password
+  } catch {
+    return false
+  }
+}
 
 export function JoinDialog({ track, children }: { track: JoinTrack; children: React.ReactNode }) {
   const router = useRouter()
@@ -22,36 +40,79 @@ export function JoinDialog({ track, children }: { track: JoinTrack; children: Re
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (pending) return
     setPending(true)
     setError('')
-    const client = createClient()
-    const { data: { user } } = await client.auth.getUser()
-    if (!user) { window.location.href = '/login?next=%2Fdashboard'; return }
     const form = new FormData(event.currentTarget)
+    try {
+      const client = createClient()
+      const { data: { user }, error: authError } = await client.auth.getUser()
+      if (!user) {
+        router.push(isProposal ? '/login?next=%2F%23projects' : '/login?next=%2Fdashboard')
+        return
+      }
+      if (authError) throw authError
 
-    if (isProposal) {
-      const title = String(form.get('title') ?? '').trim()
-      const category = String(form.get('category') ?? '').trim()
-      const summary = String(form.get('summary') ?? '').trim()
-      const tech_stack = String(form.get('tech_stack') ?? '').split(',').map((value) => value.trim()).filter(Boolean).slice(0, 12)
-      const countries = String(form.get('countries') ?? '').split(',').map((value) => value.trim()).filter(Boolean).slice(0, 12)
-      const slug = `${title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)}-${crypto.randomUUID().slice(0, 8)}`
-      const { error: insertError } = await client.from('sub_projects').insert({ title, slug, summary, status: 'Brainstorming', category, tech_stack, countries, steward_id: user.id })
+      if (isProposal) {
+        const title = String(form.get('title') ?? '').trim()
+        const category = String(form.get('category') ?? '').trim()
+        const summary = String(form.get('summary') ?? '').trim()
+        const tech_stack = String(form.get('tech_stack') ?? '').split(',').map((value) => value.trim()).filter(Boolean).slice(0, 12)
+        const countries = String(form.get('countries') ?? '').split(',').map((value) => value.trim()).filter(Boolean).slice(0, 12)
+        const repoValue = String(form.get('repo_url') ?? '').trim()
+        const repo_url = repoValue || null
+
+        if (!PROJECT_CATEGORIES.includes(category)) {
+          setError('Choose one of the available project categories.')
+          return
+        }
+        if (!isValidHttpsUrl(repoValue)) {
+          setError('Repository links must be a valid HTTPS URL.')
+          return
+        }
+
+        const baseSlug = makeProjectSlug(title)
+        let insertError: { code?: string } | null = null
+        let created = false
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          const slug = attempt === 0 ? baseSlug : makeProjectSlug(title, crypto.randomUUID().slice(0, 7))
+          const result = await client.from('sub_projects').insert({ title, slug, summary, status: 'Brainstorming', category, tech_stack, countries, repo_url, steward_id: user.id })
+          if (!result.error) {
+            created = true
+            break
+          }
+          insertError = result.error
+          if (result.error.code !== '23505') break
+        }
+
+        if (!created) {
+          setError(insertError?.code === '23505' ? 'A project with a similar URL already exists. Please try a different title.' : 'We could not submit your idea. Please review the details and try again.')
+          return
+        }
+      } else {
+        const full_name = String(form.get('full_name') ?? '').trim()
+        const country = String(form.get('country') ?? '').trim()
+        const trackName = String(form.get('cohort_track') ?? '').trim()
+        const experience_level = String(form.get('experience_level') ?? '').trim()
+        const motivation = String(form.get('motivation') ?? '').trim()
+        if (!user.email) {
+          setError('Add a verified email to your account before applying.')
+          return
+        }
+        const { error: insertError } = await client.from('cohort_applications').insert({ user_id: user.id, full_name, email: user.email, country, track: trackName, experience_level, motivation })
+        if (insertError) {
+          setError('We could not submit your application. Please try again.')
+          return
+        }
+      }
+
+      setSubmitted(true)
+      router.refresh()
+    } catch {
+      setError(isProposal ? 'We could not submit your idea. Please review the details and try again.' : 'We could not submit your application. Please try again.')
+    } finally {
       setPending(false)
-      if (insertError) { setError('We could not submit your idea. Please review the details and try again.'); return }
-    } else {
-      const full_name = String(form.get('full_name') ?? '').trim()
-      const country = String(form.get('country') ?? '').trim()
-      const trackName = String(form.get('cohort_track') ?? '').trim()
-      const experience_level = String(form.get('experience_level') ?? '').trim()
-      const motivation = String(form.get('motivation') ?? '').trim()
-      if (!user.email) { setPending(false); setError('Add a verified email to your account before applying.'); return }
-      const { error: insertError } = await client.from('cohort_applications').insert({ user_id: user.id, full_name, email: user.email, country, track: trackName, experience_level, motivation })
-      setPending(false)
-      if (insertError) { setError('We could not submit your application. Please try again.'); return }
     }
-    setSubmitted(true)
-    router.refresh()
   }
 
   return <Dialog onOpenChange={(open) => { if (!open) { setSubmitted(false); setError('') } }}>
@@ -61,10 +122,11 @@ export function JoinDialog({ track, children }: { track: JoinTrack; children: Re
         <DialogHeader><Badge variant="outline" className="w-fit border-primary/30 font-mono text-[0.65rem] tracking-widest text-primary uppercase">{isProposal ? 'New sub-project' : 'Cohort application'}</Badge><DialogTitle className="font-display text-xl tracking-tight">{isProposal ? 'Put an idea in motion' : 'Apply to a cohort'}</DialogTitle><DialogDescription>{isProposal ? 'Share an African technology challenge you want to solve with the community.' : 'Your application is securely connected to your signed-in member account.'}</DialogDescription></DialogHeader>
         <form onSubmit={handleSubmit}><FieldGroup>
           {isProposal ? <>
-            <Field><FieldLabel htmlFor="proposal-title">Project title</FieldLabel><Input id="proposal-title" name="title" minLength={3} maxLength={100} required placeholder="e.g. Community Health Data Exchange" /></Field>
-            <div className="grid gap-4 sm:grid-cols-2"><Field><FieldLabel htmlFor="proposal-category">Category</FieldLabel><select id="proposal-category" name="category" required className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option value="infrastructure">Open source infrastructure</option><option value="ai">AI &amp; data</option><option value="community">Local tech hubs</option><option value="agriculture">Agriculture</option><option value="other">Other</option></select></Field><Field><FieldLabel htmlFor="proposal-countries">Countries</FieldLabel><Input id="proposal-countries" name="countries" required placeholder="Kenya, Ghana" /></Field></div>
+            <Field><FieldLabel htmlFor="proposal-title">Project title</FieldLabel><Input id="proposal-title" name="title" minLength={3} maxLength={160} required placeholder="e.g. Community Health Data Exchange" /></Field>
+            <div className="grid gap-4 sm:grid-cols-2"><Field><FieldLabel htmlFor="proposal-category">Category</FieldLabel><select id="proposal-category" name="category" required defaultValue="" className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option value="" disabled>Select a category</option>{PROJECT_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}</select></Field><Field><FieldLabel htmlFor="proposal-countries">Countries</FieldLabel><Input id="proposal-countries" name="countries" required placeholder="Kenya, Ghana" /></Field></div>
             <Field><FieldLabel htmlFor="proposal-stack">Skills or tools needed</FieldLabel><Input id="proposal-stack" name="tech_stack" placeholder="React, product design, research" /><FieldDescription>Separate multiple skills with commas.</FieldDescription></Field>
-            <Field><FieldLabel htmlFor="proposal-summary">What will this project build?</FieldLabel><Textarea id="proposal-summary" name="summary" rows={4} minLength={20} maxLength={1000} required placeholder="Describe the problem and the change you want to make." /></Field>
+            <Field><FieldLabel htmlFor="proposal-repo">Repository URL <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Input id="proposal-repo" name="repo_url" type="url" maxLength={2048} placeholder="https://github.com/your-team/project" /></Field>
+            <Field><FieldLabel htmlFor="proposal-summary">What will this project build?</FieldLabel><Textarea id="proposal-summary" name="summary" rows={4} minLength={20} maxLength={2000} required placeholder="Describe the problem and the change you want to make." /></Field>
           </> : <>
             <Field><FieldLabel htmlFor="application-name">Full name</FieldLabel><Input id="application-name" name="full_name" autoComplete="name" defaultValue="" minLength={2} maxLength={100} required /></Field>
             <div className="grid gap-4 sm:grid-cols-2"><Field><FieldLabel htmlFor="application-country">Country</FieldLabel><Input id="application-country" name="country" autoComplete="country-name" maxLength={100} required /></Field><Field><FieldLabel htmlFor="application-track">Track</FieldLabel><select id="application-track" name="cohort_track" className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option>Software engineering</option><option>Data and AI</option><option>Product design</option><option>Cybersecurity</option><option>Cloud and DevOps</option></select></Field></div>

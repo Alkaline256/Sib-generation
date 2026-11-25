@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
-import { LoaderCircleIcon, UserRoundPlusIcon } from 'lucide-react'
+import { LoaderCircleIcon, UserRoundPlusIcon, UsersRoundIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 
@@ -25,11 +25,11 @@ export function ProjectMembershipButton({ projectId, initialMember, initialCount
     try {
       const client = createClient()
       const { data: { user }, error: authError } = await client.auth.getUser()
-      if (authError) throw authError
       if (!user) {
-        window.location.assign('/login?next=%2F%23projects')
+        router.push('/login?next=%2F%23projects')
         return
       }
+      if (authError) throw authError
 
       const { data: joined, error: membershipError } = await client.rpc('set_project_membership', {
         p_project_id: projectId,
@@ -39,7 +39,11 @@ export function ProjectMembershipButton({ projectId, initialMember, initialCount
       setMember(Boolean(joined))
 
       const { data: project, error: projectError } = await client.from('sub_projects').select('contributor_count').eq('id', projectId).single()
-      if (projectError) throw projectError
+      if (projectError) {
+        setError('Your membership was updated, but the contributor total could not be refreshed.')
+        router.refresh()
+        return
+      }
       setCount(project.contributor_count)
       router.refresh()
     } catch {
@@ -49,12 +53,12 @@ export function ProjectMembershipButton({ projectId, initialMember, initialCount
     }
   }
 
-  return <div className="flex flex-col items-start gap-1.5">
+  return <div className="flex flex-wrap items-center gap-3">
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite" aria-atomic="true"><UsersRoundIcon className="size-3.5" aria-hidden="true" />{count} contributors</span>
     <Button type="button" size="sm" variant={member ? 'outline' : 'secondary'} disabled={pending} onClick={toggleMembership} aria-label={member ? 'Leave project squad' : 'Join project squad'}>
       {pending ? <LoaderCircleIcon data-icon="inline-start" className="animate-spin" /> : member ? null : <UserRoundPlusIcon data-icon="inline-start" />}
       {pending ? 'Updating…' : member ? 'Joined' : 'Join Squad'}
     </Button>
-    <span className="sr-only" aria-live="polite">{count} contributors</span>
-    {error && <p role="alert" className="max-w-40 text-xs text-destructive">{error}</p>}
+    {error && <p role="alert" className="w-full text-xs text-destructive">{error}</p>}
   </div>
 }
